@@ -22,45 +22,12 @@
     },
     {
       "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 3
-          },
-          "conditions": [
-            {
-              "id": "60fd1260-ece8-417b-b9a3-5796487da3d4",
-              "leftValue": "={{ ($json.location || \"\") + \" \" + ($json.title || \"\") + \" \" + ($json.description || \"\") }}",
-              "rightValue": "remote",
-              "operator": {
-                "type": "string",
-                "operation": "contains"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.filter",
-      "typeVersion": 2.3,
-      "position": [
-        -160,
-        -368
-      ],
-      "id": "42317dce-78d2-4d4d-8daa-c3d37c4ca219",
-      "name": "Filter"
-    },
-    {
-      "parameters": {
-        "jsCode": "const weights = [\n  { term: 'n8n', pts: 30 },\n  { term: 'automation', pts: 20 },\n  { term: 'workflow', pts: 20 },\n  { term: 'agent', pts: 15 },\n  { term: 'evaluation', pts: 20 },\n  { term: 'qa', pts: 20 },\n  { term: 'contractor', pts: 15 },\n  { term: 'freelance', pts: 15 },\n];\n\nreturn $input.all().map((item) => {\n  const j = item.json || {};\n  const haystack = `${j.title || ''} ${j.description || ''} ${j.location || ''}`.toLowerCase();\n\n  const matched_keywords = [];\n  let score = 0;\n\n  for (const { term, pts } of weights) {\n    const escaped = term.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\n    const regex = new RegExp(`\\\\b${escaped}\\\\b`, 'i');\n    if (regex.test(haystack)) {\n      matched_keywords.push(term);\n      score += pts;\n    }\n  }\n\n  return {\n    json: {\n      ...j,\n      score,\n      matched_keywords,\n      tier: score >= 40 ? 'high' : score >= 20 ? 'medium' : 'low',\n    },\n  };\n});"
+        "jsCode": "const HARD_RED_KEYWORDS = [\n  'python',\n  'ruby',\n  'rails',\n  'react',\n  '.net',\n  'dotnet',\n  'c#',\n  'golang',\n  'rust',\n  'senior',\n  'sr.',\n  'staff',\n  'principal',\n  'lead engineer',\n  'vp',\n  'director',\n  'on-call',\n  'on call',\n  'guardia',\n  'sponsored',\n  'paywall',\n];\n\nconst GREEN_SIGNALS = [\n  'n8n',\n  'make.com',\n  'zapier',\n  'webhook',\n  'webhooks',\n  'api',\n  'etl',\n  'revops',\n  'automation',\n  'workflow',\n  'reporting',\n  'data hygiene',\n  'integration',\n];\n\nfunction escapeRegex(str) {\n  return str.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\n}\n\nfunction matchesKeyword(haystack, kw) {\n  const clean = kw.trim().toLowerCase();\n  if (!clean) return false;\n\n  // Casos especiales con símbolos o puntuación\n  if (clean === 'c#') return /(?:^|[\\s,(])c#(?=$|[\\s,).])/i.test(haystack);\n  if (clean === '.net') return /(?:^|[\\s,(])\\.net(?=$|[\\s,).])/i.test(haystack);\n  if (clean === 'sr.') return /\\bsr\\.?(?=\\s|$)/i.test(haystack);\n\n  // Frases o dominios\n  if (clean.includes(' ') || clean.includes('.')) {\n    return haystack.includes(clean);\n  }\n\n  // Palabras / siglas sueltas\n  return new RegExp(`\\\\b${escapeRegex(clean)}\\\\b`, 'i').test(haystack);\n}\n\nreturn items.map((item) => {\n  const j = item.json || {};\n  const title = String(j.title ?? '').toLowerCase();\n  const desc = String(j.description ?? '').toLowerCase();\n  const haystack = `${title} ${desc}`;\n\n  const rawRedMatches = [...new Set(HARD_RED_KEYWORDS.filter((kw) => matchesKeyword(haystack, kw)))];\n  const uniqueGreen = [...new Set(GREEN_SIGNALS.filter((kw) => matchesKeyword(haystack, kw)))];\n\n  // Excepción suave solo para \"python\" si encaja con automatización/RevOps + datos\n  const hasPythonException =\n    rawRedMatches.includes('python') &&\n    /\\b(n8n|make|zapier|revops)\\b/i.test(haystack) &&\n    /\\b(reporting|etl|webhook|webhooks)\\b/i.test(haystack);\n\n  const blockingRed = rawRedMatches.filter((kw) => !(kw === 'python' && hasPythonException));\n  const softWarnings = hasPythonException ? ['soft_python_ops_context'] : [];\n\n  const filter_pass = blockingRed.length === 0;\n  const filter_reason = filter_pass\n    ? (softWarnings.length ? `ok:${softWarnings.join(',')}` : 'ok')\n    : `red_keyword:${blockingRed[0]}`;\n\n  return {\n    json: {\n      ...j,\n      filter_pass,\n      filter_reason,\n      red_matches: blockingRed,\n      soft_warnings: softWarnings,\n      green_signals: uniqueGreen,\n      green_score: uniqueGreen.length,\n    },\n  };\n});"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -64,
+        -96,
         -64
       ],
       "id": "ab5a86e3-a1ed-4e01-9ba1-84ac6b277561",
@@ -80,14 +47,14 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.2,
       "position": [
-        -496,
-        64
+        -736,
+        176
       ],
       "id": "edb7aae5-430d-4d0d-9f50-e88a6c75f153",
       "name": "Get many messages",
-      "webhookId": "",
+      "webhookId": "c53b2986-b55b-488e-a8e1-14f4cc59d0d8",
       "credentials": {}
-      },
+    },
     {
       "parameters": {
         "conditions": {
@@ -100,33 +67,34 @@
           "conditions": [
             {
               "id": "b7d3afc8-a694-470f-8381-867a8fd0f647",
-              "leftValue": "{{ ($json.title || '') + ' ' + ($json.description || '') }}",
+              "leftValue": "={{ $json.filter_pass }}",
               "rightValue": "(tasa de alta|fianza|depósito|deposito|upfront fee|registration fee|wire transfer)",
               "operator": {
-                "type": "string",
-                "operation": "regex"
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
               }
             },
             {
-              "id": "dbf58783-d627-496b-bd7e-fe0efb42892b",
+              "id": "84678f72-6cdb-4c75-a945-a61c143a7664",
               "leftValue": "={{ ($json.title || '') + ' ' + ($json.description || '') }}",
-              "rightValue": "(cripto|crypto|wallet|USDT|panel externo|login externo)",
+              "rightValue": "tasa de alta|fianza|dep[oó]sito|upfront fee|registration fee|wire transfer|wallet|usdt|panel externo|login externo|(whatsapp|telegram).{0,60}(entrevista|rrhh|hr|reclutador|pago|dep[oó]sito)",
               "operator": {
                 "type": "string",
-                "operation": "regex"
+                "operation": "notRegex"
               }
             },
             {
-              "id": "4c1581cd-1d86-49b0-b51a-4a525d537264",
-              "leftValue": "={{ ($json.title || '') + ' ' + ($json.description || '') }}",
-              "rightValue": "(whatsapp|telegram).*(entrevista|rrhh|hr|reclutador|pago|deposito|depósito)",
+              "id": "73f0b47d-79e4-4c02-80b7-43430c41d83c",
+              "leftValue": "={{ ($json.description || '').trim().length }}",
+              "rightValue": 120,
               "operator": {
-                "type": "string",
-                "operation": "regex"
+                "type": "number",
+                "operation": "gt"
               }
             }
           ],
-          "combinator": "or"
+          "combinator": "and"
         },
         "options": {}
       },
@@ -141,7 +109,7 @@
     },
     {
       "parameters": {
-        "jsCode": "return $input.all().map((item) => {\n  const j = item.json || {};\n\n  // Ajusta estos nombres si tu nodo anterior (RSS / Gmail / HTTP) usa otras claves\n  const title = String(j.title ?? j.subject ?? '').trim();\n  const company = String(j.company ?? j.creator ?? j.author ?? j.from ?? 'unknown').trim();\n  const url = String(j.url ?? j.link ?? '').trim();\n  const location = String(j.location ?? j.region ?? 'Remote').trim();\n  const description = String(\n    j.description ?? j.contentSnippet ?? j.content ?? j.text ?? j.snippet ?? ''\n  ).trim();\n  const source = String(j.source ?? j.feedTitle ?? 'job_feed').trim();\n\n  return {\n    json: {\n      title,\n      company,\n      url,\n      location,\n      description,\n      source,\n    },\n  };\n});"
+        "jsCode": "const results = [];\n\nfor (const item of items) {\n  const j = item.json || {};\n  const rawTitle = String(j.title ?? j.subject ?? '').trim();\n\n  let company = String(j.company ?? j.creator ?? j.author ?? j.from ?? '').trim();\n  let title = rawTitle;\n\n  if (!company && rawTitle.includes(':')) {\n    const parts = rawTitle.split(':');\n    const candidateCompany = parts[0].trim();\n    if (candidateCompany.length > 1 && candidateCompany.length < 60) {\n      company = candidateCompany;\n      title = parts.slice(1).join(':').trim();\n    }\n  }\n  if (!company) company = 'unknown';\n\n  const rawUrl = String(j.url ?? j.link ?? '').trim();\n  let canonicalUrl = rawUrl;\n  try {\n    const u = new URL(rawUrl);\n    for (const k of [...u.searchParams.keys()]) {\n      if (k.toLowerCase().startsWith('utm_')) u.searchParams.delete(k);\n    }\n    canonicalUrl = u.toString();\n  } catch (_) {}\n\n  const location = String(j.location ?? j.region ?? 'Remote').trim();\n\n  const rawDesc = String(\n    j.contentSnippet ?? j.description ?? j.content ?? j.text ?? j.snippet ?? ''\n  );\n  const description = rawDesc\n    .replace(/<[^>]*>/g, ' ')\n    .replace(/&nbsp;/gi, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n\n  const category = Array.isArray(j.categories) && j.categories.length\n    ? String(j.categories[0]).trim()\n    : '';\n\n  const publishedAt = String(j.isoDate ?? j.pubDate ?? '').trim();\n  const source = String(j.source ?? j.feedTitle ?? 'wwr_rss').trim();\n\n  results.push({\n    json: {\n      title,\n      company,\n      url: rawUrl,\n      canonical_url: canonicalUrl,\n      location,\n      category,\n      published_at: publishedAt,\n      description,\n      source,\n    },\n  });\n}\n\nreturn results;"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -165,7 +133,7 @@
           "__rl": true,
           "value": "gid=0",
           "mode": "list",
-          "cachedResultName": "Inicio",
+          "cachedResultName": "True",
           "cachedResultUrl": "https://docs.google.com/spreadsheets/d/19LEdduair8SwOFP0XXoZHJ2ZKfrgwF-jADdTSNZFCUM/edit#gid=0"
         },
         "options": {}
@@ -173,26 +141,27 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        352,
-        32
+        384,
+        -80
       ],
       "id": "aed12acd-bf37-4b3e-90cb-e0c52179c1d9",
       "name": "Tabla",
-      "alwaysOutputData": true,
+      "alwaysOutputData": false,
+      "executeOnce": true,
       "credentials": {}
     },
     {
       "parameters": {
         "promptType": "define",
-        "text": "=Resume esta oferta en exactamente 3 líneas cortas (1. Encaje técnico, 2. Proceso async vs. llamadas, 3. Señal de riesgo):\nTítulo: {{ $json.title }}\nEmpresa: {{ $json.company }}\nUbicación: {{ $json.location }}\nScore: {{ $json.score }} ({{ $json.tier }})\nURL: {{ $json.url }}",
+        "text": "=Evalúa esta oferta:\n- Título: {{ $json.title }}\n- Empresa: {{ $json.company }}\n- Ubicación: {{ $json.location }}\n- Fuente: {{ $json.source }}\n- Señales verdes previas: {{ ($json.green_signals || []).join(', ') || 'ninguna' }}\n- Avisos suaves: {{ ($json.soft_warnings || []).join(', ') || 'ninguno' }}\n- Descripción (extracto): {{ String($json.description || '').slice(0, 1400) }}",
         "options": {
-          "systemMessage": "Eres un analista técnico de ofertas de empleo. La oferta ya pasó el filtro anti-estafa. Responde en español, en exactamente 3 líneas cortas, sin saludos, sin introducción ni markdown extra:\n1. Encaje técnico: [alto/medio/bajo] — [motivo breve]\n2. Proceso: [async / llamadas / mixto / no especificado] — [detalle]\n3. Señal de riesgo: [ninguna / baja / media] — [qué vigilar o \"sin señales\"]"
+          "systemMessage": "Eres un analista estricto de ofertas de empleo remoto. Tu trabajo es detectar si una oferta tiene encaje real o es humo/cebo, basándote ÚNICAMENTE en el texto proporcionado.\n\nReglas de evaluación:\n- No inventes requisitos, licencias, salarios ni modalidades que no aparezcan.\n- Marca \"humo\" o encaje bajo si hay: licencias geográficas incompatibles (p. ej. licencia estatal específica de EE. UU. si no aplica), exigencias clínicas/técnicas contradictorias, promesas vagas sin funciones concretas, o volumen/guardias ocultos.\n- Prioriza señales verificables: modalidad real (remoto/asíncrono/llamadas), carga operativa y encaje con las señales detectadas.\n\nResponde SIEMPRE en español, sin saludos, sin introducciones ni markdown extra, en exactamente 4 líneas con este formato:\n1. Encaje: [alto/medio/bajo/humo] — [motivo concreto en máx. 12 palabras]\n2. Proceso: [async/llamadas/mixto/no especificado] — [requisito clave o \"sin detalle\"]\n3. Riesgo: [ninguna/baja/media/alta] — [qué comprobar o \"sin alerta\"]\n4. Score_ia: [0-100] | Tier: [A/B/C/DESCARTAR]"
         }
       },
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 3.1,
       "position": [
-        1232,
+        848,
         -80
       ],
       "id": "98dd9b27-548b-4bf6-98c1-8639e63d1e2d",
@@ -212,46 +181,12 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
       "typeVersion": 1.3,
       "position": [
-        1296,
-        112
+        848,
+        128
       ],
       "id": "8053fdd5-ad34-4cec-b642-5d5f47427a33",
       "name": "OpenAI Chat Model",
       "credentials": {}
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 3
-          },
-          "conditions": [
-            {
-              "id": "b4a27e7a-3a58-4a78-a5c5-7cdbb55c4a6e",
-              "leftValue": "={{ $('Tabla').item.json.row_number }}",
-              "rightValue": "",
-              "operator": {
-                "type": "number",
-                "operation": "empty",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.3,
-      "position": [
-        544,
-        32
-      ],
-      "id": "4cb9d0ee-a3a5-4453-b448-feea6288f635",
-      "name": "If"
     },
     {
       "parameters": {
@@ -260,8 +195,8 @@
       },
       "type": "n8n-nodes-base.stickyNote",
       "position": [
-        -576,
-        304
+        -512,
+        320
       ],
       "typeVersion": 1,
       "id": "3dd907a6-fcc7-449c-92fd-6e7809153d37",
@@ -269,113 +204,33 @@
     },
     {
       "parameters": {
-        "jsCode": "const ofertas = $('Code in JavaScript1').all().map((i) => i.json);\n\nlet vistos = [];\ntry {\n  vistos = $('Tabla')\n    .all()\n    .map((i) => i.json?.dedupe_key)\n    .filter(Boolean);\n} catch (e) {\n  vistos = [];\n}\n\nconst setVistos = new Set(vistos);\n\nreturn ofertas\n  .map((oferta, idx) => {\n    const key =\n      oferta.dedupe_key ||\n      oferta.dedupeKey ||\n      oferta.id ||\n      oferta.messageId ||\n      oferta.subject ||\n      `item_${idx}`;\n    return { ...oferta, dedupe_key: key };\n  })\n  .filter((oferta) => !setVistos.has(oferta.dedupe_key))\n  .map((json) => ({ json }));"
+        "jsCode": "const agentItems = $input.all();\nconst metaItems = $('Code in JavaScript2').all();\n\nconst parseAgentOutput = (raw) => {\n  const text = String(raw || '');\n  const scoreMatch = text.match(/Score_ia:\\s*(\\d+)/i);\n  const tierMatch = text.match(/Tier:\\s*([A-Z_]+)/i);\n  return {\n    score_ia: scoreMatch ? Number(scoreMatch[1]) : null,\n    tier_ia: tierMatch ? tierMatch[1].toUpperCase() : 'N/A',\n    summary: text.trim(),\n  };\n};\n\nconst enriched = agentItems.map((item, i) => {\n  const meta = metaItems[i]?.json ?? {};\n  const parsed = parseAgentOutput(item.json?.output);\n\n  return {\n    dedupe_key: meta.dedupe_key || meta.canonical_url || meta.url || '',\n    empresa: meta.company || 'Sin empresa',\n    titulo: meta.title || 'Sin título',\n    ubicacion: meta.location || 'No especificada',\n    url: meta.url || meta.canonical_url || '',\n    source: meta.source || '',\n    first_seen_at: meta.published_at || new Date().toISOString(),\n    score: parsed.score_ia ?? meta.green_score ?? 0,\n    tier: parsed.tier_ia,\n    estado: 'evaluado',\n    resumen_ia: parsed.summary,\n  };\n});\n\nenriched.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));\n\nconst escapeHtml = (v) =>\n  String(v ?? '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;');\n\nconst tierStyle = (tier) => {\n  switch (String(tier || '').toUpperCase()) {\n    case 'A':\n      return 'background:#dcfce7;color:#166534;border:1px solid #86efac;';\n    case 'B':\n      return 'background:#fef9c3;color:#854d0e;border:1px solid #fde047;';\n    case 'C':\n      return 'background:#e0f2fe;color:#075985;border:1px solid #7dd3fc;';\n    default:\n      return 'background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;';\n  }\n};\n\nconst total = enriched.length;\n\nconst digestText = enriched\n  .map((o, idx) =>\n    [\n      `${idx + 1}. ${o.titulo} — ${o.empresa} (${o.ubicacion})`,\n      `   Score/Tier: ${o.score} (${o.tier})`,\n      `   URL: ${o.url || 'No disponible'}`,\n      `   ${o.resumen_ia}`,\n    ].join('\\n')\n  )\n  .join('\\n\\n');\n\nconst cardsHtml = enriched\n  .map((o, idx) => {\n    const badge = `<span style=\"display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;${tierStyle(o.tier)}\">Tier ${escapeHtml(o.tier)} · ${escapeHtml(o.score)}</span>`;\n    const linkHtml = o.url\n      ? `<a href=\"${escapeHtml(o.url)}\" target=\"_blank\" style=\"color:#2563eb;text-decoration:none;font-weight:600;\">Ver oferta →</a>`\n      : `<span style=\"color:#6b7280;\">Sin enlace</span>`;\n\n    return `\n      <div style=\"border:1px solid #e5e7eb;border-radius:12px;padding:16px 18px;margin-bottom:14px;background:#ffffff;\">\n        <div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:6px;\">\n          <div style=\"font-size:16px;font-weight:700;color:#111827;\">\n            ${idx + 1}. ${escapeHtml(o.titulo)}\n          </div>\n          ${badge}\n        </div>\n        <div style=\"font-size:13px;color:#4b5563;margin-bottom:10px;\">\n          <strong>${escapeHtml(o.empresa)}</strong> · ${escapeHtml(o.ubicacion)}${o.source ? ` · <span style=\"color:#6b7280;\">${escapeHtml(o.source)}</span>` : ''}\n        </div>\n        <div style=\"font-size:13px;line-height:1.5;color:#1f2937;background:#f9fafb;border-left:3px solid #2563eb;padding:10px 12px;border-radius:6px;white-space:pre-line;margin-bottom:12px;\">\n          ${escapeHtml(o.resumen_ia)}\n        </div>\n        <div style=\"font-size:13px;\">${linkHtml}</div>\n      </div>\n    `;\n  })\n  .join('');\n\nconst emailHtml = `\n  <div style=\"font-family:Arial,Helvetica,sans-serif;background:#f3f4f6;padding:24px;\">\n    <div style=\"max-width:720px;margin:0 auto;\">\n      <div style=\"background:#111827;color:#ffffff;padding:20px 24px;border-radius:14px 14px 0 0;\">\n        <h2 style=\"margin:0 0 4px 0;font-size:20px;\">Radar de Ofertas</h2>\n        <p style=\"margin:0;font-size:13px;color:#d1d5db;\">${total} ofertas nuevas evaluadas en esta ejecución</p>\n      </div>\n      <div style=\"background:#f9fafb;padding:20px;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 14px 14px;\">\n        ${cardsHtml}\n      </div>\n    </div>\n  </div>\n`;\n\nreturn [\n  {\n    json: {\n      count: total,\n      subject: `Ofertas válidas encontradas (${total})`,\n      text: digestText,\n      html: emailHtml,\n      offers: enriched,\n    },\n  },\n];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        752,
-        -64
-      ],
-      "id": "5f829ea6-d72c-4284-b742-ca8df7252eb9",
-      "name": "Separa items"
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 3
-          },
-          "conditions": [
-            {
-              "id": "e227088a-5bd7-4072-bce8-0ca04b351060",
-              "leftValue": "={{ $json.score }}",
-              "rightValue": 0,
-              "operator": {
-                "type": "number",
-                "operation": "gt"
-              }
-            },
-            {
-              "id": "7d40d6df-0b64-4a97-88eb-5b6abcbf0e4e",
-              "leftValue": "={{ $json.tier }}",
-              "rightValue": "low",
-              "operator": {
-                "type": "string",
-                "operation": "notEquals"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.3,
-      "position": [
-        960,
-        -64
-      ],
-      "id": "302f514e-46dd-4990-bd52-4df72581e2c3",
-      "name": "If1"
-    },
-    {
-      "parameters": {
-        "operation": "append",
-        "documentId": {
-          "__rl": true,
-          "mode": "list",
-          "value": ""
-        },
-        "sheetName": {
-          "__rl": true,
-          "mode": "list",
-          "value": ""
-        }
-      },
-      "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4.7,
-      "position": [
-        1440,
-        320
-      ],
-      "id": "db3bc459-997b-4bb0-9c96-603b9170b270",
-      "name": "Append row in sheet",
-      "credentials": {}
-    },
-    {
-      "parameters": {
-        "jsCode": "const agentItems = $input.all();\nconst ifItems = $('If1').all();\n\nconst total = agentItems.length;\nconst lines = agentItems.map((item, i) => {\n  const meta = ifItems[i]?.json ?? {};\n  const title = meta.title || 'Sin título';\n  const company = meta.company || 'unknown';\n  const location = meta.location || 'No especificada';\n  const score = meta.score ?? 'N/A';\n  const tier = meta.tier || 'N/A';\n  const url = meta.url || 'No disponible';\n  const summary = item.json.output || '';\n\n  return [\n    `${i + 1}. ${title} — ${company} (${location})`,\n    `   Score/Tier: ${score} (${tier})`,\n    `   URL: ${url}`,\n    `   ${summary}`\n  ].join('\\n');\n});\n\nreturn [{\n  json: {\n    count: total,\n    subject: `Ofertas válidas encontradas (${total})`,\n    digest: lines.join('\\n\\n---\\n\\n')\n  }\n}];"
-      },
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        800,
-        336
+        1184,
+        -80
       ],
       "id": "6cffde88-8544-4577-9f94-0e9845df1e72",
       "name": "Code in JavaScript"
     },
     {
       "parameters": {
-        "sendTo": "https://example.invalid/webhook/remote-job-digest",
+        "sendTo": "",
         "subject": "={{ $json.subject }}",
-        "emailType": "text",
-        "message": "={{ $json.digest }}",
+        "message": "={{ $json.html }}",
         "options": {}
       },
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.2,
       "position": [
-        1248,
-        320
+        1680,
+        -96
       ],
       "id": "dc9dc2b3-4047-4bdb-a1d8-d19c542ceeef",
       "name": "Send a message",
-      "webhookId": "",
+      "webhookId": "8ebb2e56-738a-47f7-8fba-aa58f8598e35",
       "credentials": {}
     },
     {
@@ -405,11 +260,323 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.3,
       "position": [
-        992,
-        336
+        1408,
+        -80
       ],
       "id": "9f877549-f12a-4a42-90a9-851dab7ca637",
       "name": "If2"
+    },
+    {
+      "parameters": {
+        "url": "https://weworkremotely.com/categories/all-other-remote-jobs.rss",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        -512,
+        -64
+      ],
+      "id": "93db6a83-3d0e-4ef3-9409-95090fb4c679",
+      "name": "RSS Read"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "19LEdduair8SwOFP0XXoZHJ2ZKfrgwF-jADdTSNZFCUM",
+          "mode": "list",
+          "cachedResultName": "Ofertas de Empleo",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/19LEdduair8SwOFP0XXoZHJ2ZKfrgwF-jADdTSNZFCUM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1461503829,
+          "mode": "list",
+          "cachedResultName": "False",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/19LEdduair8SwOFP0XXoZHJ2ZKfrgwF-jADdTSNZFCUM/edit#gid=1461503829"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "dedupe_key": "={{ $json.canonical_url || $json.url }}",
+            "empresa": "={{ $json.company }}",
+            "titulo": "={{ $json.title }}",
+            "ubicacion": "={{ $json.location }}",
+            "url": "={{ $json.url }}",
+            "score": "={{ $json.score ?? $json.green_score ?? 0 }}",
+            "tier": "={{ $json.tier ?? '' }}",
+            "source": "={{ $json.source }}",
+            "first_seen_at": "={{ $json.first_seen_at || $json.published_at || $now.toISO() }}",
+            "estado": "={{ $json.estado || 'recibido' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "dedupe_key",
+              "displayName": "dedupe_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "empresa",
+              "displayName": "empresa",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "titulo",
+              "displayName": "titulo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ubicacion",
+              "displayName": "ubicacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "first_seen_at",
+              "displayName": "first_seen_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "estado",
+              "displayName": "estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        304,
+        112
+      ],
+      "id": "d023689f-e72d-4e6b-bd23-e4e6959d8b83",
+      "name": "Append row in sheet1",
+      "credentials": {}
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "19LEdduair8SwOFP0XXoZHJ2ZKfrgwF-jADdTSNZFCUM",
+          "mode": "list",
+          "cachedResultName": "Ofertas de Empleo",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/19LEdduair8SwOFP0XXoZHJ2ZKfrgwF-jADdTSNZFCUM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "True",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/19LEdduair8SwOFP0XXoZHJ2ZKfrgwF-jADdTSNZFCUM/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "dedupe_key": "={{ $json.canonical_url || $json.url }}",
+            "url": "={{ $json.url }}",
+            "score": "={{ $json.score ?? $json.green_score ?? 0 }}",
+            "tier": "={{ $json.tier ?? '' }}",
+            "source": "={{ $json.source }}",
+            "first_seen_at": "={{ $json.first_seen_at || $json.published_at || $now.toISO() }}",
+            "empresa": "={{ $json.company }}",
+            "titulo": "={{ $json.title }}",
+            "ubicacion": "={{ $json.location }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "dedupe_key",
+              "displayName": "dedupe_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "empresa",
+              "displayName": "empresa",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "titulo",
+              "displayName": "titulo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ubicacion",
+              "displayName": "ubicacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "first_seen_at",
+              "displayName": "first_seen_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "estado",
+              "displayName": "estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        768,
+        288
+      ],
+      "id": "f4647e78-83a2-4575-a211-9cb42359922f",
+      "name": "Append row in sheet2",
+      "credentials": {}
+    },
+    {
+      "parameters": {
+        "jsCode": "const existingRows = $('Tabla').all();\nconst candidates = $('Cortafuegos anti-estafa').all();\n\nconst norm = (v) =>\n  String(v || '')\n    .trim()\n    .toLowerCase()\n    .replace(/[?#].*$/, '')\n    .replace(/\\/+$/, '');\n\nconst seen = new Set();\nfor (const r of existingRows) {\n  const k = norm(r.json?.dedupe_key || r.json?.canonical_url || r.json?.url);\n  if (k) seen.add(k);\n}\n\nconst fresh = [];\nfor (const item of candidates) {\n  const j = item.json || {};\n  const key = norm(j.canonical_url || j.url);\n  if (!key || seen.has(key)) continue;\n\n  seen.add(key);\n  fresh.push({\n    json: {\n      ...j,\n      dedupe_key: key,\n      is_new: true,\n    },\n  });\n}\n\nreturn fresh;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        592,
+        -80
+      ],
+      "id": "82cfd4f1-3166-4c75-b5b5-c5df729abc4b",
+      "name": "Code in JavaScript2"
     }
   ],
   "pinData": {},
@@ -418,27 +585,16 @@
       "main": [
         [
           {
-            "node": "Get many messages",
+            "node": "RSS Read",
             "type": "main",
             "index": 0
           }
         ]
-      ]
-    },
-    "Filter": {
-      "main": [
-        []
       ]
     },
     "Get many messages": {
       "main": [
-        [
-          {
-            "node": "normalizador",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        []
       ]
     },
     "Code in JavaScript1": {
@@ -465,10 +621,16 @@
     },
     "Cortafuegos anti-estafa": {
       "main": [
-        [],
         [
           {
             "node": "Tabla",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append row in sheet1",
             "type": "main",
             "index": 0
           }
@@ -479,7 +641,7 @@
       "main": [
         [
           {
-            "node": "If",
+            "node": "Code in JavaScript2",
             "type": "main",
             "index": 0
           }
@@ -497,44 +659,11 @@
         ]
       ]
     },
-    "If": {
-      "main": [
-        [
-          {
-            "node": "Separa items",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "AI Agent": {
       "main": [
         [
           {
             "node": "Code in JavaScript",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Separa items": {
-      "main": [
-        [
-          {
-            "node": "If1",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "If1": {
-      "main": [
-        [
-          {
-            "node": "AI Agent",
             "type": "main",
             "index": 0
           }
@@ -554,13 +683,7 @@
     },
     "Send a message": {
       "main": [
-        [
-          {
-            "node": "Append row in sheet",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        []
       ]
     },
     "If2": {
@@ -573,14 +696,41 @@
           }
         ]
       ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "normalizador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Append row in sheet2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "11beefdc-abd8-4913-aaf8-e3599cec2973",
+  "versionId": "5fc76b7b-5971-407a-9ec7-afb7f920ce31",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "47864c1399cabbc74898dba352c9ff9cce5113825e29127af45354bbd8f8511b"
