@@ -22,41 +22,6 @@
     },
     {
       "parameters": {
-        "jsCode": "const HARD_RED_KEYWORDS = [\n  'python',\n  'ruby',\n  'rails',\n  'react',\n  '.net',\n  'dotnet',\n  'c#',\n  'golang',\n  'rust',\n  'senior',\n  'sr.',\n  'staff',\n  'principal',\n  'lead engineer',\n  'vp',\n  'director',\n  'on-call',\n  'on call',\n  'guardia',\n  'sponsored',\n  'paywall',\n];\n\nconst GREEN_SIGNALS = [\n  'n8n',\n  'make.com',\n  'zapier',\n  'webhook',\n  'webhooks',\n  'api',\n  'etl',\n  'revops',\n  'automation',\n  'workflow',\n  'reporting',\n  'data hygiene',\n  'integration',\n];\n\nfunction escapeRegex(str) {\n  return str.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\n}\n\nfunction matchesKeyword(haystack, kw) {\n  const clean = kw.trim().toLowerCase();\n  if (!clean) return false;\n\n  // Casos especiales con símbolos o puntuación\n  if (clean === 'c#') return /(?:^|[\\s,(])c#(?=$|[\\s,).])/i.test(haystack);\n  if (clean === '.net') return /(?:^|[\\s,(])\\.net(?=$|[\\s,).])/i.test(haystack);\n  if (clean === 'sr.') return /\\bsr\\.?(?=\\s|$)/i.test(haystack);\n\n  // Frases o dominios\n  if (clean.includes(' ') || clean.includes('.')) {\n    return haystack.includes(clean);\n  }\n\n  // Palabras / siglas sueltas\n  return new RegExp(`\\\\b${escapeRegex(clean)}\\\\b`, 'i').test(haystack);\n}\n\nreturn items.map((item) => {\n  const j = item.json || {};\n  const title = String(j.title ?? '').toLowerCase();\n  const desc = String(j.description ?? '').toLowerCase();\n  const haystack = `${title} ${desc}`;\n\n  const rawRedMatches = [...new Set(HARD_RED_KEYWORDS.filter((kw) => matchesKeyword(haystack, kw)))];\n  const uniqueGreen = [...new Set(GREEN_SIGNALS.filter((kw) => matchesKeyword(haystack, kw)))];\n\n  // Excepción suave solo para \"python\" si encaja con automatización/RevOps + datos\n  const hasPythonException =\n    rawRedMatches.includes('python') &&\n    /\\b(n8n|make|zapier|revops)\\b/i.test(haystack) &&\n    /\\b(reporting|etl|webhook|webhooks)\\b/i.test(haystack);\n\n  const blockingRed = rawRedMatches.filter((kw) => !(kw === 'python' && hasPythonException));\n  const softWarnings = hasPythonException ? ['soft_python_ops_context'] : [];\n\n  const filter_pass = blockingRed.length === 0;\n  const filter_reason = filter_pass\n    ? (softWarnings.length ? `ok:${softWarnings.join(',')}` : 'ok')\n    : `red_keyword:${blockingRed[0]}`;\n\n  return {\n    json: {\n      ...j,\n      filter_pass,\n      filter_reason,\n      red_matches: blockingRed,\n      soft_warnings: softWarnings,\n      green_signals: uniqueGreen,\n      green_score: uniqueGreen.length,\n    },\n  };\n});"
-      },
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        -96,
-        -64
-      ],
-      "id": "ab5a86e3-a1ed-4e01-9ba1-84ac6b277561",
-      "name": "Code in JavaScript1"
-    },
-    {
-      "parameters": {
-        "operation": "getAll",
-        "limit": 20,
-        "filters": {
-          "q": "linkedin OR opportunities OR requests OR job OR remote OR hiring OR freelance",
-          "readStatus": "both",
-          "receivedAfter": "={{ DateTime.fromISO($('Schedule Trigger').item.json.timestamp).minus({ days: 180 }).toISO() }}",
-          "sender": ""
-        }
-      },
-      "type": "n8n-nodes-base.gmail",
-      "typeVersion": 2.2,
-      "position": [
-        -736,
-        176
-      ],
-      "id": "edb7aae5-430d-4d0d-9f50-e88a6c75f153",
-      "name": "Get many messages",
-      "webhookId": "c53b2986-b55b-488e-a8e1-14f4cc59d0d8",
-      "credentials": {}
-    },
-    {
-      "parameters": {
         "conditions": {
           "options": {
             "caseSensitive": true,
@@ -122,53 +87,6 @@
     },
     {
       "parameters": {
-        "documentId": {
-          "__rl": true,
-          "value": "19LEdduair8SwOFP0XXoZHJ2ZKfrgwF-jADdTSNZFCUM",
-          "mode": "list",
-          "cachedResultName": "Ofertas de Empleo",
-          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/19LEdduair8SwOFP0XXoZHJ2ZKfrgwF-jADdTSNZFCUM/edit?usp=drivesdk"
-        },
-        "sheetName": {
-          "__rl": true,
-          "value": "gid=0",
-          "mode": "list",
-          "cachedResultName": "True",
-          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/19LEdduair8SwOFP0XXoZHJ2ZKfrgwF-jADdTSNZFCUM/edit#gid=0"
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4.7,
-      "position": [
-        384,
-        -80
-      ],
-      "id": "aed12acd-bf37-4b3e-90cb-e0c52179c1d9",
-      "name": "Tabla",
-      "alwaysOutputData": false,
-      "executeOnce": true,
-      "credentials": {}
-    },
-    {
-      "parameters": {
-        "promptType": "define",
-        "text": "=Evalúa esta oferta:\n- Título: {{ $json.title }}\n- Empresa: {{ $json.company }}\n- Ubicación: {{ $json.location }}\n- Fuente: {{ $json.source }}\n- Señales verdes previas: {{ ($json.green_signals || []).join(', ') || 'ninguna' }}\n- Avisos suaves: {{ ($json.soft_warnings || []).join(', ') || 'ninguno' }}\n- Descripción (extracto): {{ String($json.description || '').slice(0, 1400) }}",
-        "options": {
-          "systemMessage": "Eres un analista estricto de ofertas de empleo remoto. Tu trabajo es detectar si una oferta tiene encaje real o es humo/cebo, basándote ÚNICAMENTE en el texto proporcionado.\n\nReglas de evaluación:\n- No inventes requisitos, licencias, salarios ni modalidades que no aparezcan.\n- Marca \"humo\" o encaje bajo si hay: licencias geográficas incompatibles (p. ej. licencia estatal específica de EE. UU. si no aplica), exigencias clínicas/técnicas contradictorias, promesas vagas sin funciones concretas, o volumen/guardias ocultos.\n- Prioriza señales verificables: modalidad real (remoto/asíncrono/llamadas), carga operativa y encaje con las señales detectadas.\n\nResponde SIEMPRE en español, sin saludos, sin introducciones ni markdown extra, en exactamente 4 líneas con este formato:\n1. Encaje: [alto/medio/bajo/humo] — [motivo concreto en máx. 12 palabras]\n2. Proceso: [async/llamadas/mixto/no especificado] — [requisito clave o \"sin detalle\"]\n3. Riesgo: [ninguna/baja/media/alta] — [qué comprobar o \"sin alerta\"]\n4. Score_ia: [0-100] | Tier: [A/B/C/DESCARTAR]"
-        }
-      },
-      "type": "@n8n/n8n-nodes-langchain.agent",
-      "typeVersion": 3.1,
-      "position": [
-        848,
-        -80
-      ],
-      "id": "98dd9b27-548b-4bf6-98c1-8639e63d1e2d",
-      "name": "AI Agent"
-    },
-    {
-      "parameters": {
         "model": {
           "__rl": true,
           "value": "gpt-4.1-mini",
@@ -187,84 +105,6 @@
       "id": "8053fdd5-ad34-4cec-b642-5d5f47427a33",
       "name": "OpenAI Chat Model",
       "credentials": {}
-    },
-    {
-      "parameters": {
-        "content": "Received after\n\n{{ DateTime.fromISO($('Schedule Trigger').item.json.timestamp).minus({ hours: 26 }).toISO() }}",
-        "width": 544
-      },
-      "type": "n8n-nodes-base.stickyNote",
-      "position": [
-        -512,
-        320
-      ],
-      "typeVersion": 1,
-      "id": "3dd907a6-fcc7-449c-92fd-6e7809153d37",
-      "name": "Sticky Note"
-    },
-    {
-      "parameters": {
-        "jsCode": "const agentItems = $input.all();\nconst metaItems = $('Code in JavaScript2').all();\n\nconst parseAgentOutput = (raw) => {\n  const text = String(raw || '');\n  const scoreMatch = text.match(/Score_ia:\\s*(\\d+)/i);\n  const tierMatch = text.match(/Tier:\\s*([A-Z_]+)/i);\n  return {\n    score_ia: scoreMatch ? Number(scoreMatch[1]) : null,\n    tier_ia: tierMatch ? tierMatch[1].toUpperCase() : 'N/A',\n    summary: text.trim(),\n  };\n};\n\nconst enriched = agentItems.map((item, i) => {\n  const meta = metaItems[i]?.json ?? {};\n  const parsed = parseAgentOutput(item.json?.output);\n\n  return {\n    dedupe_key: meta.dedupe_key || meta.canonical_url || meta.url || '',\n    empresa: meta.company || 'Sin empresa',\n    titulo: meta.title || 'Sin título',\n    ubicacion: meta.location || 'No especificada',\n    url: meta.url || meta.canonical_url || '',\n    source: meta.source || '',\n    first_seen_at: meta.published_at || new Date().toISOString(),\n    score: parsed.score_ia ?? meta.green_score ?? 0,\n    tier: parsed.tier_ia,\n    estado: 'evaluado',\n    resumen_ia: parsed.summary,\n  };\n});\n\nenriched.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));\n\nconst escapeHtml = (v) =>\n  String(v ?? '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;');\n\nconst tierStyle = (tier) => {\n  switch (String(tier || '').toUpperCase()) {\n    case 'A':\n      return 'background:#dcfce7;color:#166534;border:1px solid #86efac;';\n    case 'B':\n      return 'background:#fef9c3;color:#854d0e;border:1px solid #fde047;';\n    case 'C':\n      return 'background:#e0f2fe;color:#075985;border:1px solid #7dd3fc;';\n    default:\n      return 'background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;';\n  }\n};\n\nconst total = enriched.length;\n\nconst digestText = enriched\n  .map((o, idx) =>\n    [\n      `${idx + 1}. ${o.titulo} — ${o.empresa} (${o.ubicacion})`,\n      `   Score/Tier: ${o.score} (${o.tier})`,\n      `   URL: ${o.url || 'No disponible'}`,\n      `   ${o.resumen_ia}`,\n    ].join('\\n')\n  )\n  .join('\\n\\n');\n\nconst cardsHtml = enriched\n  .map((o, idx) => {\n    const badge = `<span style=\"display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;${tierStyle(o.tier)}\">Tier ${escapeHtml(o.tier)} · ${escapeHtml(o.score)}</span>`;\n    const linkHtml = o.url\n      ? `<a href=\"${escapeHtml(o.url)}\" target=\"_blank\" style=\"color:#2563eb;text-decoration:none;font-weight:600;\">Ver oferta →</a>`\n      : `<span style=\"color:#6b7280;\">Sin enlace</span>`;\n\n    return `\n      <div style=\"border:1px solid #e5e7eb;border-radius:12px;padding:16px 18px;margin-bottom:14px;background:#ffffff;\">\n        <div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:6px;\">\n          <div style=\"font-size:16px;font-weight:700;color:#111827;\">\n            ${idx + 1}. ${escapeHtml(o.titulo)}\n          </div>\n          ${badge}\n        </div>\n        <div style=\"font-size:13px;color:#4b5563;margin-bottom:10px;\">\n          <strong>${escapeHtml(o.empresa)}</strong> · ${escapeHtml(o.ubicacion)}${o.source ? ` · <span style=\"color:#6b7280;\">${escapeHtml(o.source)}</span>` : ''}\n        </div>\n        <div style=\"font-size:13px;line-height:1.5;color:#1f2937;background:#f9fafb;border-left:3px solid #2563eb;padding:10px 12px;border-radius:6px;white-space:pre-line;margin-bottom:12px;\">\n          ${escapeHtml(o.resumen_ia)}\n        </div>\n        <div style=\"font-size:13px;\">${linkHtml}</div>\n      </div>\n    `;\n  })\n  .join('');\n\nconst emailHtml = `\n  <div style=\"font-family:Arial,Helvetica,sans-serif;background:#f3f4f6;padding:24px;\">\n    <div style=\"max-width:720px;margin:0 auto;\">\n      <div style=\"background:#111827;color:#ffffff;padding:20px 24px;border-radius:14px 14px 0 0;\">\n        <h2 style=\"margin:0 0 4px 0;font-size:20px;\">Radar de Ofertas</h2>\n        <p style=\"margin:0;font-size:13px;color:#d1d5db;\">${total} ofertas nuevas evaluadas en esta ejecución</p>\n      </div>\n      <div style=\"background:#f9fafb;padding:20px;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 14px 14px;\">\n        ${cardsHtml}\n      </div>\n    </div>\n  </div>\n`;\n\nreturn [\n  {\n    json: {\n      count: total,\n      subject: `Ofertas válidas encontradas (${total})`,\n      text: digestText,\n      html: emailHtml,\n      offers: enriched,\n    },\n  },\n];"
-      },
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1184,
-        -80
-      ],
-      "id": "6cffde88-8544-4577-9f94-0e9845df1e72",
-      "name": "Code in JavaScript"
-    },
-    {
-      "parameters": {
-        "sendTo": "",
-        "subject": "={{ $json.subject }}",
-        "message": "={{ $json.html }}",
-        "options": {}
-      },
-      "type": "n8n-nodes-base.gmail",
-      "typeVersion": 2.2,
-      "position": [
-        1680,
-        -96
-      ],
-      "id": "dc9dc2b3-4047-4bdb-a1d8-d19c542ceeef",
-      "name": "Send a message",
-      "webhookId": "8ebb2e56-738a-47f7-8fba-aa58f8598e35",
-      "credentials": {}
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 3
-          },
-          "conditions": [
-            {
-              "id": "55d3371e-4fab-4d0b-9139-213c1f2fe95c",
-              "leftValue": "={{ $json.count }}",
-              "rightValue": 0,
-              "operator": {
-                "type": "number",
-                "operation": "gt"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.3,
-      "position": [
-        1408,
-        -80
-      ],
-      "id": "9f877549-f12a-4a42-90a9-851dab7ca637",
-      "name": "If2"
     },
     {
       "parameters": {
@@ -416,12 +256,55 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        304,
-        112
+        384,
+        128
       ],
       "id": "d023689f-e72d-4e6b-bd23-e4e6959d8b83",
-      "name": "Append row in sheet1",
+      "name": "Registro_eliminados",
       "credentials": {}
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "19LEdduair8SwOFP0XXoZHJ2ZKfrgwF-jADdTSNZFCUM",
+          "mode": "list",
+          "cachedResultName": "Ofertas de Empleo",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/19LEdduair8SwOFP0XXoZHJ2ZKfrgwF-jADdTSNZFCUM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "True",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/19LEdduair8SwOFP0XXoZHJ2ZKfrgwF-jADdTSNZFCUM/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        384,
+        -80
+      ],
+      "id": "aed12acd-bf37-4b3e-90cb-e0c52179c1d9",
+      "name": "Get_Tabla",
+      "alwaysOutputData": false,
+      "executeOnce": true,
+      "credentials": {}
+    },
+    {
+      "parameters": {
+        "jsCode": "const existingRows = $('Get_Tabla').all();\nconst candidates = $('Cortafuegos anti-estafa').all();\n\nconst norm = (v) =>\n  String(v || '')\n    .trim()\n    .toLowerCase()\n    .replace(/[?#].*$/, '')\n    .replace(/\\/+$/, '');\n\nconst seen = new Set();\nfor (const r of existingRows) {\n  const k = norm(r.json?.dedupe_key || r.json?.canonical_url || r.json?.url);\n  if (k) seen.add(k);\n}\n\nconst fresh = [];\nfor (const item of candidates) {\n  const j = item.json || {};\n  const key = norm(j.canonical_url || j.url);\n  if (!key || seen.has(key)) continue;\n\n  seen.add(key);\n  fresh.push({\n    json: {\n      ...j,\n      dedupe_key: key,\n      is_new: true,\n    },\n  });\n}\n\nreturn fresh;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        592,
+        -80
+      ],
+      "id": "82cfd4f1-3166-4c75-b5b5-c5df729abc4b",
+      "name": "Duplicados"
     },
     {
       "parameters": {
@@ -558,25 +441,106 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        768,
-        288
+        640,
+        128
       ],
       "id": "f4647e78-83a2-4575-a211-9cb42359922f",
-      "name": "Append row in sheet2",
+      "name": "registro_nuevos",
       "credentials": {}
     },
     {
       "parameters": {
-        "jsCode": "const existingRows = $('Tabla').all();\nconst candidates = $('Cortafuegos anti-estafa').all();\n\nconst norm = (v) =>\n  String(v || '')\n    .trim()\n    .toLowerCase()\n    .replace(/[?#].*$/, '')\n    .replace(/\\/+$/, '');\n\nconst seen = new Set();\nfor (const r of existingRows) {\n  const k = norm(r.json?.dedupe_key || r.json?.canonical_url || r.json?.url);\n  if (k) seen.add(k);\n}\n\nconst fresh = [];\nfor (const item of candidates) {\n  const j = item.json || {};\n  const key = norm(j.canonical_url || j.url);\n  if (!key || seen.has(key)) continue;\n\n  seen.add(key);\n  fresh.push({\n    json: {\n      ...j,\n      dedupe_key: key,\n      is_new: true,\n    },\n  });\n}\n\nreturn fresh;"
+        "jsCode": "const HARD_RED_KEYWORDS = [\n  'python',\n  'ruby',\n  'rails',\n  'react',\n  '.net',\n  'dotnet',\n  'c#',\n  'golang',\n  'rust',\n  'senior',\n  'sr.',\n  'staff',\n  'principal',\n  'lead engineer',\n  'vp',\n  'director',\n  'on-call',\n  'on call',\n  'guardia',\n  'sponsored',\n  'paywall',\n];\n\nconst GREEN_SIGNALS = [\n  'n8n',\n  'make.com',\n  'zapier',\n  'webhook',\n  'webhooks',\n  'api',\n  'etl',\n  'revops',\n  'automation',\n  'workflow',\n  'reporting',\n  'data hygiene',\n  'integration',\n];\n\nfunction escapeRegex(str) {\n  return str.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\n}\n\nfunction matchesKeyword(haystack, kw) {\n  const clean = kw.trim().toLowerCase();\n  if (!clean) return false;\n\n  // Casos especiales con símbolos o puntuación\n  if (clean === 'c#') return /(?:^|[\\s,(])c#(?=$|[\\s,).])/i.test(haystack);\n  if (clean === '.net') return /(?:^|[\\s,(])\\.net(?=$|[\\s,).])/i.test(haystack);\n  if (clean === 'sr.') return /\\bsr\\.?(?=\\s|$)/i.test(haystack);\n\n  // Frases o dominios\n  if (clean.includes(' ') || clean.includes('.')) {\n    return haystack.includes(clean);\n  }\n\n  // Palabras / siglas sueltas\n  return new RegExp(`\\\\b${escapeRegex(clean)}\\\\b`, 'i').test(haystack);\n}\n\nreturn items.map((item) => {\n  const j = item.json || {};\n  const title = String(j.title ?? '').toLowerCase();\n  const desc = String(j.description ?? '').toLowerCase();\n  const haystack = `${title} ${desc}`;\n\n  const rawRedMatches = [...new Set(HARD_RED_KEYWORDS.filter((kw) => matchesKeyword(haystack, kw)))];\n  const uniqueGreen = [...new Set(GREEN_SIGNALS.filter((kw) => matchesKeyword(haystack, kw)))];\n\n  // Excepción suave solo para \"python\" si encaja con automatización/RevOps + datos\n  const hasPythonException =\n    rawRedMatches.includes('python') &&\n    /\\b(n8n|make|zapier|revops)\\b/i.test(haystack) &&\n    /\\b(reporting|etl|webhook|webhooks)\\b/i.test(haystack);\n\n  const blockingRed = rawRedMatches.filter((kw) => !(kw === 'python' && hasPythonException));\n  const softWarnings = hasPythonException ? ['soft_python_ops_context'] : [];\n\n  const filter_pass = blockingRed.length === 0;\n  const filter_reason = filter_pass\n    ? (softWarnings.length ? `ok:${softWarnings.join(',')}` : 'ok')\n    : `red_keyword:${blockingRed[0]}`;\n\n  return {\n    json: {\n      ...j,\n      filter_pass,\n      filter_reason,\n      red_matches: blockingRed,\n      soft_warnings: softWarnings,\n      green_signals: uniqueGreen,\n      green_score: uniqueGreen.length,\n    },\n  };\n});"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        592,
+        -96,
+        -64
+      ],
+      "id": "ab5a86e3-a1ed-4e01-9ba1-84ac6b277561",
+      "name": "signal"
+    },
+    {
+      "parameters": {
+        "sendTo": "tu_correo@gmail.com",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1680,
+        -96
+      ],
+      "id": "dc9dc2b3-4047-4bdb-a1d8-d19c542ceeef",
+      "name": "envia correo",
+      "webhookId": "8ebb2e56-738a-47f7-8fba-aa58f8598e35",
+      "credentials": {}
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "55d3371e-4fab-4d0b-9139-213c1f2fe95c",
+              "leftValue": "={{ $json.count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1408,
         -80
       ],
-      "id": "82cfd4f1-3166-4c75-b5b5-c5df729abc4b",
-      "name": "Code in JavaScript2"
+      "id": "9f877549-f12a-4a42-90a9-851dab7ca637",
+      "name": "existe?"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Evalúa esta oferta:\n- Título: {{ $json.title }}\n- Empresa: {{ $json.company }}\n- Ubicación: {{ $json.location }}\n- Fuente: {{ $json.source }}\n- Señales verdes previas: {{ ($json.green_signals || []).join(', ') || 'ninguna' }}\n- Avisos suaves: {{ ($json.soft_warnings || []).join(', ') || 'ninguno' }}\n- Descripción (extracto): {{ String($json.description || '').slice(0, 1400) }}",
+        "options": {
+          "systemMessage": "Eres un analista estricto de ofertas de empleo remoto. Tu trabajo es detectar si una oferta tiene encaje real o es humo/cebo, basándote ÚNICAMENTE en el texto proporcionado.\n\nReglas de evaluación:\n- No inventes requisitos, licencias, salarios ni modalidades que no aparezcan.\n- Marca \"humo\" o encaje bajo si hay: licencias geográficas incompatibles (p. ej. licencia estatal específica de EE. UU. si no aplica), exigencias clínicas/técnicas contradictorias, promesas vagas sin funciones concretas, o volumen/guardias ocultos.\n- Prioriza señales verificables: modalidad real (remoto/asíncrono/llamadas), carga operativa y encaje con las señales detectadas.\n\nResponde SIEMPRE en español, sin saludos, sin introducciones ni markdown extra, en exactamente 4 líneas con este formato:\n1. Encaje: [alto/medio/bajo/humo] — [motivo concreto en máx. 12 palabras]\n2. Proceso: [async/llamadas/mixto/no especificado] — [requisito clave o \"sin detalle\"]\n3. Riesgo: [ninguna/baja/media/alta] — [qué comprobar o \"sin alerta\"]\n4. Score_ia: [0-100] | Tier: [A/B/C/DESCARTAR]"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        848,
+        -80
+      ],
+      "id": "98dd9b27-548b-4bf6-98c1-8639e63d1e2d",
+      "name": "Score IA"
+    },
+    {
+      "parameters": {
+        "jsCode": "const agentItems = $input.all();\nconst metaItems = $('Duplicados').all();\n\nconst parseAgentOutput = (raw) => {\n  const text = String(raw || '');\n  const scoreMatch = text.match(/Score_ia:\\s*(\\d+)/i);\n  const tierMatch = text.match(/Tier:\\s*([A-Z_]+)/i);\n  return {\n    score_ia: scoreMatch ? Number(scoreMatch[1]) : null,\n    tier_ia: tierMatch ? tierMatch[1].toUpperCase() : 'N/A',\n    summary: text.trim(),\n  };\n};\n\nconst enriched = agentItems.map((item, i) => {\n  const meta = metaItems[i]?.json ?? {};\n  const parsed = parseAgentOutput(item.json?.output);\n\n  return {\n    dedupe_key: meta.dedupe_key || meta.canonical_url || meta.url || '',\n    empresa: meta.company || 'Sin empresa',\n    titulo: meta.title || 'Sin título',\n    ubicacion: meta.location || 'No especificada',\n    url: meta.url || meta.canonical_url || '',\n    source: meta.source || '',\n    first_seen_at: meta.published_at || new Date().toISOString(),\n    score: parsed.score_ia ?? meta.green_score ?? 0,\n    tier: parsed.tier_ia,\n    estado: 'evaluado',\n    resumen_ia: parsed.summary,\n  };\n});\n\nenriched.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));\n\nconst escapeHtml = (v) =>\n  String(v ?? '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;');\n\nconst tierStyle = (tier) => {\n  switch (String(tier || '').toUpperCase()) {\n    case 'A':\n      return 'background:#dcfce7;color:#166534;border:1px solid #86efac;';\n    case 'B':\n      return 'background:#fef9c3;color:#854d0e;border:1px solid #fde047;';\n    case 'C':\n      return 'background:#e0f2fe;color:#075985;border:1px solid #7dd3fc;';\n    default:\n      return 'background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;';\n  }\n};\n\nconst total = enriched.length;\n\nconst digestText = enriched\n  .map((o, idx) =>\n    [\n      `${idx + 1}. ${o.titulo} — ${o.empresa} (${o.ubicacion})`,\n      `   Score/Tier: ${o.score} (${o.tier})`,\n      `   URL: ${o.url || 'No disponible'}`,\n      `   ${o.resumen_ia}`,\n    ].join('\\n')\n  )\n  .join('\\n\\n');\n\nconst cardsHtml = enriched\n  .map((o, idx) => {\n    const badge = `<span style=\"display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;${tierStyle(o.tier)}\">Tier ${escapeHtml(o.tier)} · ${escapeHtml(o.score)}</span>`;\n    const linkHtml = o.url\n      ? `<a href=\"${escapeHtml(o.url)}\" target=\"_blank\" style=\"color:#2563eb;text-decoration:none;font-weight:600;\">Ver oferta →</a>`\n      : `<span style=\"color:#6b7280;\">Sin enlace</span>`;\n\n    return `\n      <div style=\"border:1px solid #e5e7eb;border-radius:12px;padding:16px 18px;margin-bottom:14px;background:#ffffff;\">\n        <div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:6px;\">\n          <div style=\"font-size:16px;font-weight:700;color:#111827;\">\n            ${idx + 1}. ${escapeHtml(o.titulo)}\n          </div>\n          ${badge}\n        </div>\n        <div style=\"font-size:13px;color:#4b5563;margin-bottom:10px;\">\n          <strong>${escapeHtml(o.empresa)}</strong> · ${escapeHtml(o.ubicacion)}${o.source ? ` · <span style=\"color:#6b7280;\">${escapeHtml(o.source)}</span>` : ''}\n        </div>\n        <div style=\"font-size:13px;line-height:1.5;color:#1f2937;background:#f9fafb;border-left:3px solid #2563eb;padding:10px 12px;border-radius:6px;white-space:pre-line;margin-bottom:12px;\">\n          ${escapeHtml(o.resumen_ia)}\n        </div>\n        <div style=\"font-size:13px;\">${linkHtml}</div>\n      </div>\n    `;\n  })\n  .join('');\n\nconst emailHtml = `\n  <div style=\"font-family:Arial,Helvetica,sans-serif;background:#f3f4f6;padding:24px;\">\n    <div style=\"max-width:720px;margin:0 auto;\">\n      <div style=\"background:#111827;color:#ffffff;padding:20px 24px;border-radius:14px 14px 0 0;\">\n        <h2 style=\"margin:0 0 4px 0;font-size:20px;\">Radar de Ofertas</h2>\n        <p style=\"margin:0;font-size:13px;color:#d1d5db;\">${total} ofertas nuevas evaluadas en esta ejecución</p>\n      </div>\n      <div style=\"background:#f9fafb;padding:20px;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 14px 14px;\">\n        ${cardsHtml}\n      </div>\n    </div>\n  </div>\n`;\n\nreturn [\n  {\n    json: {\n      count: total,\n      subject: `Ofertas válidas encontradas (${total})`,\n      text: digestText,\n      html: emailHtml,\n      offers: enriched,\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        -80
+      ],
+      "id": "6cffde88-8544-4577-9f94-0e9845df1e72",
+      "name": "Format Digest"
     }
   ],
   "pinData": {},
@@ -592,27 +556,11 @@
         ]
       ]
     },
-    "Get many messages": {
-      "main": [
-        []
-      ]
-    },
-    "Code in JavaScript1": {
-      "main": [
-        [
-          {
-            "node": "Cortafuegos anti-estafa",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "normalizador": {
       "main": [
         [
           {
-            "node": "Code in JavaScript1",
+            "node": "signal",
             "type": "main",
             "index": 0
           }
@@ -623,25 +571,14 @@
       "main": [
         [
           {
-            "node": "Tabla",
+            "node": "Get_Tabla",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Append row in sheet1",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Tabla": {
-      "main": [
-        [
-          {
-            "node": "Code in JavaScript2",
+            "node": "Registro_eliminados",
             "type": "main",
             "index": 0
           }
@@ -652,46 +589,8 @@
       "ai_languageModel": [
         [
           {
-            "node": "AI Agent",
+            "node": "Score IA",
             "type": "ai_languageModel",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "AI Agent": {
-      "main": [
-        [
-          {
-            "node": "Code in JavaScript",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Code in JavaScript": {
-      "main": [
-        [
-          {
-            "node": "If2",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Send a message": {
-      "main": [
-        []
-      ]
-    },
-    "If2": {
-      "main": [
-        [
-          {
-            "node": "Send a message",
-            "type": "main",
             "index": 0
           }
         ]
@@ -708,16 +607,76 @@
         ]
       ]
     },
-    "Code in JavaScript2": {
+    "Get_Tabla": {
       "main": [
         [
           {
-            "node": "AI Agent",
+            "node": "Duplicados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicados": {
+      "main": [
+        [
+          {
+            "node": "Score IA",
             "type": "main",
             "index": 0
           },
           {
-            "node": "Append row in sheet2",
+            "node": "registro_nuevos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "signal": {
+      "main": [
+        [
+          {
+            "node": "Cortafuegos anti-estafa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "envia correo": {
+      "main": [
+        []
+      ]
+    },
+    "existe?": {
+      "main": [
+        [
+          {
+            "node": "envia correo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score IA": {
+      "main": [
+        [
+          {
+            "node": "Format Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Digest": {
+      "main": [
+        [
+          {
+            "node": "existe?",
             "type": "main",
             "index": 0
           }
@@ -730,7 +689,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "5fc76b7b-5971-407a-9ec7-afb7f920ce31",
+  "versionId": "3772b2af-505e-413f-ba2e-10b88ed347bb",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "47864c1399cabbc74898dba352c9ff9cce5113825e29127af45354bbd8f8511b"
